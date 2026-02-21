@@ -1,0 +1,92 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --color-primary-50: #fef7ec;
+  --color-primary-100: #faebd3;
+  --color-primary-400: #e2a54a;
+  --color-primary-500: #c7843b;
+  --color-primary-600: #a76929;
+  --color-primary-700: #8c541f;
+  --color-primary-900: #4a2a0d;
+
+  --color-accent-400: #f6d191;
+  --color-accent-500: #f3bd68;
+  --color-accent-600: #d9a04a;
+
+  --color-bg-primary: #000101;
+  --color-bg-secondary: #172531;
+  --color-bg-tertiary: #2c4657;
+  --color-bg-hover: #3d5869;
+  --color-bg-active: #4d6473;
+
+  --color-text-primary: #f1f5f9;
+  --color-text-secondary: #cbd5e1;
+  --color-text-muted: #4d6473;
+  --color-text-accent: #f3bd68;
+
+  --color-success: #22c55e;
+  --color-warning: #f3bd68;
+  --color-error: #ef4444;
+  --color-info: #4d6473;
+
+  --color-border-default: #2c4657;
+  --color-border-hover: #4d6473;
+  --color-border-focus: #c7843b;
+
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-heading: 'Outfit', 'Inter', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  --shadow-glow: 0 0 20px rgba(199, 132, 59, 0.3);
+  --gradient-brand: linear-gradient(135deg, #f3bd68 0%, #c7843b 100%);
+  --gradient-hero: linear-gradient(135deg, #000101 0%, #172531 60%, #000101 100%);
+}
+
+body {
+  background-color: var(--color-bg-primary);
+  color: var(--color-text-primary);
+  font-family: var(--font-sans);
+  margin: 0;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-heading);
+  font-weight: 600;
+}
+
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-4px); }
+  40%, 80% { transform: translateX(4px); }
+}
+
+@keyframes fade-in-up {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.animate-shake { animation: shake 0.4s ease-in-out; }
+.animate-fade-in-up { animation: fade-in-up 0.3s ease-out; }
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--color-bg-secondary);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--color-bg-tertiary);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-bg-hover);
+}
