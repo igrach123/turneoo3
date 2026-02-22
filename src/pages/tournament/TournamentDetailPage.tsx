@@ -1,25 +1,47 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { Calendar, Users, MapPin, Trophy, DollarSign, Play, CheckCircle } from 'lucide-react';
-import { useTournamentStore } from '../../stores/tournamentStore';
+import { Calendar, Users, MapPin, Trophy, DollarSign, Play } from 'lucide-react';
 import { useAuthStore } from '../../stores/authStore';
-import { Button, Card, CardContent, Badge, Tabs, Spinner } from '../../components/ui';
-import { useEffect } from 'react';
+import { Button, Card, CardContent, Badge, Tabs, Spinner, Input } from '../../components/ui';
+import { getTournament, getTournamentRegistrations, addLocalParticipant, updateTournament } from '../../lib/tournaments';
+import { createAndSaveBracket } from '../../lib/bracket';
+import type { Tournament, Registration } from '../../types';
 
 export function TournamentDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const { fetchTournament, currentTournament, isLoading, registerForTournament, checkIn } = useTournamentStore();
-  const { currentUser, isAuthenticated } = useAuthStore();
+  const { userDoc } = useAuthStore();
+
+  const [tournament, setTournament] = useState<Tournament | null>(null);
+  const [registrations, setRegistrations] = useState<(Registration & { displayName?: string, isLocal?: boolean })[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('overview');
-  const [isRegistering, setIsRegistering] = useState(false);
+
+  const [newLocalName, setNewLocalName] = useState('');
+  const [isAddingLocal, setIsAddingLocal] = useState(false);
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [isStarting, setIsStarting] = useState(false);
 
   useEffect(() => {
-    if (id) {
-      fetchTournament(id);
+    async function loadData() {
+      if (!id) return;
+      setIsLoading(true);
+      try {
+        const t = await getTournament(id);
+        setTournament(t);
+        if (t) {
+          const r = await getTournamentRegistrations(id);
+          setRegistrations(r);
+        }
+      } catch (err) {
+        console.error(err);
+      } finally {
+        setIsLoading(false);
+      }
     }
-  }, [id, fetchTournament]);
+    loadData();
+  }, [id]);
 
-  if (isLoading || !currentTournament) {
+  if (isLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[var(--color-bg-primary)]">
         <Spinner size="lg" />
@@ -27,10 +49,17 @@ export function TournamentDetailPage() {
     );
   }
 
-  const tournament = currentTournament;
+  if (!tournament) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[var(--color-bg-primary)] text-white">
+        Tournament not found.
+      </div>
+    );
+  }
 
   const getStatusBadge = (status: string) => {
     const statusMap: Record<string, { variant: 'success' | 'warning' | 'info' | 'muted'; label: string }> = {
+      draft: { variant: 'info', label: 'Draft' },
       registration_open: { variant: 'success', label: 'Registration Open' },
       registration_closed: { variant: 'warning', label: 'Registration Closed' },
       in_progress: { variant: 'warning', label: 'In Progress' },
@@ -40,19 +69,61 @@ export function TournamentDetailPage() {
   };
 
   const status = getStatusBadge(tournament.status);
-  const isRegistered = false;
-  const isCheckedIn = false;
+  const isOrganizer = userDoc?.id === tournament.organizerId;
 
-  const handleRegister = async () => {
-    if (!isAuthenticated || !currentUser) return;
-    setIsRegistering(true);
-    await registerForTournament(tournament.id, currentUser.id);
-    setIsRegistering(false);
+  const handleAddLocal = async () => {
+    if (!newLocalName.trim() || !id) return;
+    setIsAddingLocal(true);
+    try {
+      await addLocalParticipant(id, newLocalName);
+      setNewLocalName('');
+      const r = await getTournamentRegistrations(id);
+      setRegistrations(r);
+      await updateTournament(id, { participantCount: r.length, checkedInCount: r.length });
+      setTournament(prev => prev ? { ...prev, participantCount: r.length, checkedInCount: r.length } : null);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setIsAddingLocal(false);
+    }
   };
 
-  const handleCheckIn = async () => {
-    if (!isAuthenticated || !currentUser) return;
-    await checkIn(tournament.id, currentUser.id);
+  const handleGenerateBracket = async () => {
+    if (!id || registrations.length < 2) return;
+    setIsGenerating(true);
+    try {
+      const bracketData = {
+        tournamentId: id,
+        format: tournament.format,
+        status: 'pending' as const,
+        rounds: Math.ceil(Math.log2(registrations.length)),
+        matches: []
+      };
+      await createAndSaveBracket(id, bracketData, registrations);
+      await updateTournament(id, { status: 'registration_closed' });
+      setTournament(prev => prev ? { ...prev, status: 'registration_closed' } : null);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
+  const handleStartTournament = async () => {
+    if (!id) return;
+    setIsStarting(true);
+    try {
+      // For MVP we just assume the first bracket is the active one, or we'd fetch it.
+      // But startBracket actually needs the bracketId. 
+      // It's easier to just change tournament status directly for this immediate MVP block if bracketId isn't stored.
+      // Let's just update the tournament status to active directly if we dont have bracket tracking here.
+      await updateTournament(id, { status: 'in_progress' });
+      setTournament(prev => prev ? { ...prev, status: 'in_progress' } : null);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setIsStarting(false);
+    }
   };
 
   const formatDate = (date: Date) => {
@@ -96,17 +167,21 @@ export function TournamentDetailPage() {
             <h1 className="text-3xl md:text-4xl font-bold text-[var(--color-text-primary)] mb-2">
               {tournament.name}
             </h1>
-            
-            {tournament.organizationName && (
+
+            {tournament.organizationName ? (
               <p className="text-[var(--color-text-secondary)] mb-4">
                 Organized by <Link to={`/org/${tournament.organizationId}`} className="text-[var(--color-text-accent)] hover:underline">{tournament.organizationName}</Link>
+              </p>
+            ) : (
+              <p className="text-[var(--color-text-secondary)] mb-4">
+                Organized by individual
               </p>
             )}
 
             <div className="flex flex-wrap gap-6 text-sm text-[var(--color-text-secondary)] mb-8">
               <span className="flex items-center gap-2">
                 <Calendar className="w-4 h-4" />
-                {formatDate(tournament.startDate!)}
+                {tournament.startDate ? formatDate(tournament.startDate) : 'TBD'}
               </span>
               {tournament.region && (
                 <span className="flex items-center gap-2">
@@ -116,7 +191,7 @@ export function TournamentDetailPage() {
               )}
               <span className="flex items-center gap-2">
                 <Users className="w-4 h-4" />
-                {tournament.participantCount}/{tournament.maxTeams} participants
+                {tournament.participantCount}{tournament.maxTeams ? `/${tournament.maxTeams}` : ''} participants
               </span>
               {tournament.prizePool && (
                 <span className="flex items-center gap-2">
@@ -144,10 +219,39 @@ export function TournamentDetailPage() {
                 <CardContent>
                   <div className="flex items-center justify-between mb-4">
                     <h3 className="text-lg font-semibold text-[var(--color-text-primary)]">
-                      Participants ({tournament.participantCount})
+                      Participants ({registrations.length})
                     </h3>
                   </div>
-                  <p className="text-[var(--color-text-muted)]">Participant list will appear here</p>
+
+                  <div className="space-y-2 mb-6">
+                    {registrations.length === 0 ? (
+                      <p className="text-[var(--color-text-muted)]">No participants yet.</p>
+                    ) : (
+                      <ul className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        {registrations.map(r => (
+                          <li key={r.id} className="bg-[var(--color-bg-secondary)] p-3 rounded-lg flex justify-between items-center text-white">
+                            <span>{r.displayName || r.userId}</span>
+                            {r.isLocal && <Badge variant="muted">Local</Badge>}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+
+                  {isOrganizer && tournament.status === 'draft' && (
+                    <div className="border-t border-[var(--color-border-default)] pt-4 mt-4">
+                      <h4 className="text-white font-medium mb-2">Add Local Participant</h4>
+                      <div className="flex gap-2">
+                        <Input
+                          placeholder="Participant Name"
+                          value={newLocalName}
+                          onChange={(e) => setNewLocalName(e.target.value)}
+                          onKeyDown={(e) => e.key === 'Enter' && handleAddLocal()}
+                        />
+                        <Button onClick={handleAddLocal} isLoading={isAddingLocal}>Add</Button>
+                      </div>
+                    </div>
+                  )}
                 </CardContent>
               </Card>
             )}
@@ -157,9 +261,9 @@ export function TournamentDetailPage() {
                 <CardContent>
                   <h3 className="text-lg font-semibold text-[var(--color-text-primary)] mb-4">Bracket</h3>
                   {tournament.status === 'in_progress' ? (
-                    <p className="text-[var(--color-text-muted)]">Bracket will be displayed here</p>
+                    <p className="text-[var(--color-text-muted)]">Bracket UI will be rendered here...</p>
                   ) : (
-                    <p className="text-[var(--color-text-muted)]">Bracket will be generated when tournament starts</p>
+                    <p className="text-[var(--color-text-muted)]">Bracket will be visible when tournament starts</p>
                   )}
                 </CardContent>
               </Card>
@@ -180,6 +284,28 @@ export function TournamentDetailPage() {
           <div className="lg:w-80">
             <Card className="sticky top-24">
               <CardContent className="space-y-4">
+
+                {/* Admin controls */}
+                {isOrganizer && (
+                  <div className="pb-4 mb-4 border-b border-[var(--color-border-default)] space-y-3">
+                    <h4 className="text-[var(--color-text-primary)] font-semibold">Admin Panel</h4>
+                    {tournament.status === 'draft' && registrations.length >= 2 && (
+                      <Button onClick={handleGenerateBracket} isLoading={isGenerating} className="w-full">
+                        Generate Bracket
+                      </Button>
+                    )}
+                    {tournament.status === 'registration_closed' && (
+                      <Button onClick={handleStartTournament} isLoading={isStarting} className="w-full bg-green-600 hover:bg-green-700">
+                        <Play className="w-4 h-4 mr-2" />
+                        Start Tournament
+                      </Button>
+                    )}
+                    {(tournament.status === 'draft' && registrations.length < 2) && (
+                      <p className="text-xs text-[var(--color-text-muted)] text-center">Add at least 2 participants to generate bracket.</p>
+                    )}
+                  </div>
+                )}
+
                 {tournament.status === 'registration_open' && (
                   <>
                     <div className="text-center">
@@ -187,49 +313,24 @@ export function TournamentDetailPage() {
                         {tournament.participantCount}
                       </div>
                       <div className="text-sm text-[var(--color-text-muted)]">
-                        / {tournament.maxTeams} registered
+                        {tournament.maxTeams ? `/ ${tournament.maxTeams} registered` : 'registered'}
                       </div>
                     </div>
-                    
-                    <div className="w-full bg-[var(--color-bg-tertiary)] rounded-full h-2">
-                      <div 
-                        className="bg-gradient-to-r from-primary-500 to-accent-500 h-2 rounded-full transition-all"
-                        style={{ width: `${(tournament.participantCount / tournament.maxTeams!) * 100}%` }}
-                      />
-                    </div>
 
-                    {isAuthenticated ? (
-                      isRegistered ? (
-                        <div className="space-y-2">
-                          {isCheckedIn ? (
-                            <div className="flex items-center gap-2 text-success">
-                              <CheckCircle className="w-5 h-5" />
-                              <span className="text-sm font-medium">Checked In</span>
-                            </div>
-                          ) : (
-                            <Button onClick={handleCheckIn} className="w-full">
-                              <CheckCircle className="w-4 h-4 mr-2" />
-                              Check In
-                            </Button>
-                          )}
-                          <Button variant="ghost" className="w-full text-error">Withdraw</Button>
-                        </div>
-                      ) : (
-                        <Button onClick={handleRegister} className="w-full" isLoading={isRegistering}>
-                          Register Now
-                        </Button>
-                      )
-                    ) : (
-                      <Link to="/login">
-                        <Button className="w-full">Log in to Register</Button>
-                      </Link>
+                    {tournament.maxTeams && (
+                      <div className="w-full bg-[var(--color-bg-tertiary)] rounded-full h-2">
+                        <div
+                          className="bg-gradient-to-r from-primary-500 to-accent-500 h-2 rounded-full transition-all"
+                          style={{ width: `${(tournament.participantCount / tournament.maxTeams) * 100}%` }}
+                        />
+                      </div>
                     )}
                   </>
                 )}
 
                 {tournament.status === 'in_progress' && (
                   <div className="space-y-2">
-                    <Button className="w-full">
+                    <Button className="w-full" onClick={() => setActiveTab('brackets')}>
                       <Play className="w-4 h-4 mr-2" />
                       View Bracket
                     </Button>

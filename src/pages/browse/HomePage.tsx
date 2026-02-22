@@ -1,15 +1,23 @@
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Calendar, Users, Trophy, ChevronRight } from 'lucide-react';
 import { useTournamentStore } from '../../stores/tournamentStore';
+import { getRecentTournaments } from '../../lib/tournaments';
+import type { Tournament } from '../../types';
 import { Button, Card, CardContent, Badge } from '../../components/ui';
 
 export function HomePage() {
-  const { tournaments, games } = useTournamentStore();
+  const { games } = useTournamentStore();
+  const [featuredTournaments, setFeaturedTournaments] = useState<Tournament[]>([]);
+  const [upcomingTournaments, setUpcomingTournaments] = useState<Tournament[]>([]);
 
-  const featuredTournaments = tournaments.filter(t => t.status === 'registration_open').slice(0, 3);
-  const upcomingTournaments = tournaments
-    .filter(t => t.status === 'in_progress')
-    .slice(0, 3);
+  useEffect(() => {
+    getRecentTournaments(20).then(tournaments => {
+      // Mock featuring logic: just divide them up
+      setFeaturedTournaments(tournaments.filter(t => t.status === 'registration_open' || t.status === 'draft').slice(0, 3));
+      setUpcomingTournaments(tournaments.filter(t => t.status === 'in_progress').slice(0, 3));
+    }).catch(console.error);
+  }, []);
 
   const formatDate = (date: Date) => {
     return new Date(date).toLocaleDateString('en-US', {
@@ -35,7 +43,7 @@ export function HomePage() {
       <section className="relative py-20 px-4 overflow-hidden">
         <div className="absolute inset-0 bg-gradient-to-br from-[var(--color-bg-primary)] via-[var(--color-bg-secondary)] to-[var(--color-bg-primary)] opacity-50" />
         <div className="absolute inset-0" style={{ backgroundImage: 'radial-gradient(circle at 50% 50%, rgba(199, 132, 59, 0.1) 0%, transparent 50%)' }} />
-        
+
         <div className="relative max-w-7xl mx-auto text-center">
           <h1 className="text-4xl md:text-6xl font-bold text-[var(--color-text-primary)] mb-6">
             Create. Compete.{' '}
@@ -44,7 +52,7 @@ export function HomePage() {
           <p className="text-xl text-[var(--color-text-secondary)] mb-8 max-w-2xl mx-auto">
             The ultimate esports tournament platform. Create tournaments, find opponents, and prove you're the best.
           </p>
-          
+
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
             <Link to="/browse">
               <Button size="lg">Browse Tournaments</Button>
@@ -120,7 +128,7 @@ export function HomePage() {
       <section className="py-16 px-4 bg-[var(--color-bg-secondary)]">
         <div className="max-w-7xl mx-auto">
           <h2 className="text-2xl font-bold text-[var(--color-text-primary)] mb-8">Browse by Game</h2>
-          
+
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
             {games.map(game => (
               <Link key={game.id} to={`/browse?game=${game.id}`}>
@@ -138,7 +146,7 @@ export function HomePage() {
         <section className="py-16 px-4">
           <div className="max-w-7xl mx-auto">
             <h2 className="text-2xl font-bold text-[var(--color-text-primary)] mb-8">Tournaments In Progress</h2>
-            
+
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {upcomingTournaments.map(tournament => {
                 const status = getStatusBadge(tournament.status);

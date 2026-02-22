@@ -1,15 +1,20 @@
-export interface User {
-  id: string;
+export interface UserDocument {
+  id: string;                    // Same as Firebase Auth UID
   email: string;
-  username: string;
+  username: string;              // Unique, 3-50 chars
   displayName: string;
-  avatarUrl?: string;
-  bannerUrl?: string;
+  avatarUrl?: string;            // Firebase Storage URL
+  bannerUrl?: string;            // Firebase Storage URL
   bio?: string;
-  country?: string;
-  xp: number;
-  level: number;
-  createdAt: Date;
+  country?: string;              // ISO 2-letter code (e.g. 'US')
+  timezone?: string;             // e.g. 'America/New_York'
+  xp: number;                    // Default: 0
+  level: number;                 // Computed from xp
+  role: 'user' | 'admin' | 'moderator'; // Global site role
+  emailVerified: boolean;
+  lastLoginAt: any;
+  createdAt: any;
+  updatedAt: any;
 }
 
 export interface Organization {

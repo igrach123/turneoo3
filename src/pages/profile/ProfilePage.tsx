@@ -1,25 +1,35 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { Calendar, Trophy, Users, Edit, MapPin, Plus } from 'lucide-react';
 import { useAuthStore } from '../../stores/authStore';
-import { useTournamentStore } from '../../stores/tournamentStore';
-import { Button, Card, CardContent, Badge, Avatar, Input, Textarea, Modal, Tabs } from '../../components/ui';
+import { Button, Card, CardContent, Badge, Avatar, Input, Textarea, Modal, Tabs, Spinner } from '../../components/ui';
+import { getTournamentsByOrganizer } from '../../lib/tournaments';
+import type { Tournament } from '../../types';
 
 export function ProfilePage() {
   const { userId } = useParams<{ userId: string }>();
-  const { currentUser, isAuthenticated, updateProfile } = useAuthStore();
-  const { tournaments } = useTournamentStore();
-  
+  const { userDoc, isAuthenticated, setUserDoc } = useAuthStore();
+
   const [isEditing, setIsEditing] = useState(false);
+  const [userTournaments, setUserTournaments] = useState<Tournament[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
+
   const [editForm, setEditForm] = useState({
-    displayName: currentUser?.displayName || '',
-    bio: currentUser?.bio || '',
-    country: currentUser?.country || '',
+    displayName: userDoc?.displayName || '',
+    bio: userDoc?.bio || '',
+    country: userDoc?.country || '',
   });
   const [activeTab, setActiveTab] = useState('tournaments');
 
-  const isOwnProfile = isAuthenticated && currentUser?.id === userId;
-  const user = currentUser;
+  const isOwnProfile = isAuthenticated && userDoc?.id === userId;
+  const user = userDoc;
+
+  useEffect(() => {
+    if (userId) {
+      setIsLoading(true);
+      getTournamentsByOrganizer(userId).then(setUserTournaments).finally(() => setIsLoading(false));
+    }
+  }, [userId]);
 
   if (!user) {
     return (
@@ -29,12 +39,18 @@ export function ProfilePage() {
     );
   }
 
-  const handleSaveProfile = () => {
-    updateProfile(editForm);
+  const handleSaveProfile = async () => {
+    if (!user) return;
     setIsEditing(false);
+    try {
+      const { doc, updateDoc } = await import('firebase/firestore');
+      const { db } = await import('../../lib/firebase');
+      await updateDoc(doc(db, 'users', user.id), editForm);
+      setUserDoc({ ...user, ...editForm });
+    } catch (err) {
+      console.error(err);
+    }
   };
-
-  const userTournaments = tournaments.filter(t => t.organizerId === userId || t.participantCount > 0);
 
   const calculateLevel = (xp: number) => {
     return Math.floor(Math.sqrt(xp / 100)) + 1;
@@ -63,14 +79,14 @@ export function ProfilePage() {
       <div className="max-w-7xl mx-auto px-4">
         <div className="relative -mt-20 mb-6">
           <div className="flex flex-col md:flex-row items-start md:items-end gap-4">
-            <Avatar 
-              src={user.avatarUrl} 
-              alt={user.displayName} 
-              size="2xl" 
+            <Avatar
+              src={user.avatarUrl}
+              alt={user.displayName}
+              size="2xl"
               level={user.level}
               className="border-4 border-[var(--color-bg-primary)]"
             />
-            
+
             <div className="flex-1">
               <div className="flex items-center gap-3 mb-1">
                 <h1 className="text-3xl font-bold text-[var(--color-text-primary)]">{user.displayName}</h1>
@@ -103,7 +119,7 @@ export function ProfilePage() {
                 <span className="text-sm text-[var(--color-text-muted)]">{user.xp} / {xpForNextLevel} XP</span>
               </div>
               <div className="w-full bg-[var(--color-bg-tertiary)] rounded-full h-3 mb-2">
-                <div 
+                <div
                   className="bg-gradient-to-r from-primary-500 to-accent-500 h-3 rounded-full transition-all"
                   style={{ width: `${progress}%` }}
                 />
@@ -158,14 +174,18 @@ export function ProfilePage() {
           <div className="mt-6">
             {activeTab === 'tournaments' && (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {userTournaments.length > 0 ? (
+                {isLoading ? (
+                  <div className="col-span-full flex justify-center py-8">
+                    <Spinner size="md" />
+                  </div>
+                ) : userTournaments.length > 0 ? (
                   userTournaments.map(tournament => (
                     <Link key={tournament.id} to={`/tournament/${tournament.id}`}>
                       <Card hover>
                         <CardContent>
                           <h4 className="font-semibold text-[var(--color-text-primary)] mb-1">{tournament.name}</h4>
                           <p className="text-sm text-[var(--color-text-muted)]">{tournament.gameName}</p>
-                          <Badge variant={tournament.status === 'in_progress' ? 'warning' : 'info'} className="mt-2">
+                          <Badge variant={tournament.status === 'in_progress' ? 'warning' : 'info'} className="mt-2 text-xs">
                             {tournament.status.replace('_', ' ')}
                           </Badge>
                         </CardContent>

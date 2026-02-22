@@ -2,13 +2,14 @@ import { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { Mail, Lock } from 'lucide-react';
 import { useAuthStore } from '../../stores/authStore';
+import { loginWithEmail } from '../../lib/auth';
 import { Button, Input, Card } from '../../components/ui';
 
 export function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { login, isLoading } = useAuthStore();
-  
+  const { isLoading } = useAuthStore();
+
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -18,14 +19,14 @@ export function LoginPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    
+
     if (!email || !password) {
       setError('Please fill in all fields');
       return;
     }
 
     try {
-      await login(email, password);
+      await loginWithEmail(email, password);
       navigate(from, { replace: true });
     } catch (err) {
       setError('Invalid email or password');
@@ -51,7 +52,7 @@ export function LoginPage() {
               onChange={(e) => setEmail(e.target.value)}
               required
             />
-            
+
             <Input
               label="Password"
               type="password"

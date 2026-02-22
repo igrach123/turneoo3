@@ -2,12 +2,13 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Mail, Lock, User } from 'lucide-react';
 import { useAuthStore } from '../../stores/authStore';
+import { registerWithEmail } from '../../lib/auth';
 import { Button, Input, Card } from '../../components/ui';
 
 export function RegisterPage() {
   const navigate = useNavigate();
-  const { register, isLoading } = useAuthStore();
-  
+  const { isLoading } = useAuthStore();
+
   const [email, setEmail] = useState('');
   const [username, setUsername] = useState('');
   const [displayName, setDisplayName] = useState('');
@@ -40,10 +41,14 @@ export function RegisterPage() {
     }
 
     try {
-      await register(email, password, username, displayName);
+      await registerWithEmail(email, password, username, displayName);
       navigate('/');
-    } catch (err) {
-      setError('Failed to create account');
+    } catch (err: any) {
+      if (err.message === 'Username already taken') {
+        setError('This username is already taken. Please choose another one.');
+      } else {
+        setError(err.message || 'Failed to create account');
+      }
     }
   };
 
@@ -76,7 +81,7 @@ export function RegisterPage() {
               onChange={(e) => setUsername(e.target.value)}
               required
             />
-            
+
             <Input
               label="Display Name"
               type="text"
@@ -86,7 +91,7 @@ export function RegisterPage() {
               onChange={(e) => setDisplayName(e.target.value)}
               required
             />
-            
+
             <Input
               label="Password"
               type="password"

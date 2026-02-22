@@ -1,13 +1,14 @@
 import { Link, useLocation } from 'react-router-dom';
 import { Menu, X, Bell, Search, LogOut, Trophy } from 'lucide-react';
 import { useAuthStore } from '../../stores/authStore';
+import { logout } from '../../lib/auth';
 import { useUIStore } from '../../stores/uiStore';
 import { Button, Avatar } from '../ui';
 import { cn } from '../../lib/utils';
 
 export function Navbar() {
   const location = useLocation();
-  const { currentUser, isAuthenticated, logout } = useAuthStore();
+  const { userDoc, isAuthenticated } = useAuthStore();
   const { isMobileMenuOpen, toggleMobileMenu, unreadCount } = useUIStore();
 
   const navLinks = [
@@ -34,7 +35,7 @@ export function Navbar() {
                 Turneo
               </span>
             </Link>
-            
+
             <div className="hidden md:flex items-center gap-6">
               {navLinks.map(link => (
                 <Link
@@ -57,8 +58,8 @@ export function Navbar() {
             <button className="p-2 text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] transition-colors">
               <Search className="w-5 h-5" />
             </button>
-            
-            {isAuthenticated && currentUser ? (
+
+            {isAuthenticated && userDoc ? (
               <>
                 <button className="relative p-2 text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] transition-colors">
                   <Bell className="w-5 h-5" />
@@ -68,12 +69,12 @@ export function Navbar() {
                     </span>
                   )}
                 </button>
-                
-                <Link to={`/profile/${currentUser.id}`} className="flex items-center gap-2">
-                  <Avatar src={currentUser.avatarUrl} alt={currentUser.displayName} size="sm" />
+
+                <Link to={`/profile/${userDoc.id}`} className="flex items-center gap-2">
+                  <Avatar src={userDoc.avatarUrl} alt={userDoc.displayName} size="sm" />
                 </Link>
-                
-                <Button variant="ghost" size="sm" onClick={logout}>
+
+                <Button variant="ghost" size="sm" onClick={() => logout()}>
                   <LogOut className="w-4 h-4" />
                 </Button>
               </>

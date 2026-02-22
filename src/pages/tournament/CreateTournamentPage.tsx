@@ -1,19 +1,24 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTournamentStore } from '../../stores/tournamentStore';
 import { useAuthStore } from '../../stores/authStore';
+import { createTournament } from '../../lib/tournaments';
+import { getUserOrganizations } from '../../lib/organizations';
+import type { Organization } from '../../types';
 import { Button, Card, CardContent, Input, Textarea, Select } from '../../components/ui';
 
 export function CreateTournamentPage() {
   const navigate = useNavigate();
-  const { currentUser, isAuthenticated } = useAuthStore();
-  const { games, createTournament } = useTournamentStore();
+  const { userDoc, isAuthenticated } = useAuthStore();
+  const { games } = useTournamentStore();
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [organizations, setOrganizations] = useState<Organization[]>([]);
 
   const [formData, setFormData] = useState({
     name: '',
     description: '',
     gameId: '',
+    organizerId: userDoc?.id || '',
     format: 'single_elimination',
     maxTeams: '16',
     teamSize: '5',
@@ -22,40 +27,62 @@ export function CreateTournamentPage() {
     rules: '',
   });
 
+  useEffect(() => {
+    if (userDoc?.id) {
+      setFormData(prev => ({ ...prev, organizerId: userDoc.id }));
+      getUserOrganizations(userDoc.id).then(setOrganizations).catch(console.error);
+    }
+  }, [userDoc?.id]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isAuthenticated || !currentUser) {
+    if (!isAuthenticated || !userDoc) {
       navigate('/login');
       return;
     }
 
     setIsSubmitting(true);
-    
-    const selectedGame = games.find(g => g.id === formData.gameId);
-    
-    await createTournament({
-      name: formData.name,
-      slug: formData.name.toLowerCase().replace(/\s+/g, '-'),
-      description: formData.description,
-      gameId: formData.gameId,
-      gameName: selectedGame?.name || '',
-      organizerId: currentUser.id,
-      status: 'draft',
-      format: formData.format as 'single_elimination' | 'double_elimination' | 'round_robin' | 'swiss',
-      visibility: 'public',
-      maxTeams: parseInt(formData.maxTeams),
-      teamSize: parseInt(formData.teamSize),
-      prizePool: formData.prizePool || undefined,
-      region: formData.region,
-      rules: formData.rules || undefined,
-    });
 
-    setIsSubmitting(false);
-    navigate('/browse');
+    const selectedGame = games.find(g => g.id === formData.gameId);
+
+    try {
+      const tournamentData: Parameters<typeof createTournament>[0] = {
+        name: formData.name,
+        slug: formData.name.toLowerCase().replace(/\s+/g, '-'),
+        description: formData.description,
+        gameId: formData.gameId,
+        gameName: selectedGame?.name || '',
+        organizerId: formData.organizerId,
+        status: 'draft',
+        format: formData.format as 'single_elimination' | 'double_elimination' | 'round_robin' | 'swiss',
+        visibility: 'public',
+        maxTeams: parseInt(formData.maxTeams),
+        teamSize: parseInt(formData.teamSize),
+        region: formData.region,
+        participantCount: 0,
+        checkedInCount: 0
+      };
+
+      if (formData.prizePool) tournamentData.prizePool = formData.prizePool;
+      if (formData.rules) tournamentData.rules = formData.rules;
+
+      await createTournament(tournamentData);
+      navigate('/browse');
+    } catch (err) {
+      console.error(err);
+      // Let it remain submitting or handle error state
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
+  useEffect(() => {
+    if (!isAuthenticated && !userDoc) {
+      navigate('/login');
+    }
+  }, [isAuthenticated, userDoc, navigate]);
+
   if (!isAuthenticated) {
-    navigate('/login');
     return null;
   }
 
@@ -71,7 +98,7 @@ export function CreateTournamentPage() {
           <Card className="mb-6">
             <CardContent className="space-y-4">
               <h3 className="text-lg font-semibold text-[var(--color-text-primary)]">Basic Information</h3>
-              
+
               <Input
                 label="Tournament Name"
                 placeholder="Enter tournament name"
@@ -79,6 +106,19 @@ export function CreateTournamentPage() {
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                 required
               />
+
+              {organizations.length > 0 && (
+                <Select
+                  label="Organizer"
+                  options={[
+                    { value: userDoc?.id || '', label: userDoc?.displayName || 'Personal Profile' },
+                    ...organizations.map(org => ({ value: org.id, label: org.name }))
+                  ]}
+                  value={formData.organizerId}
+                  onChange={(e) => setFormData({ ...formData, organizerId: e.target.value })}
+                  required
+                />
+              )}
 
               <Textarea
                 label="Description"
@@ -164,7 +204,7 @@ export function CreateTournamentPage() {
           <Card className="mb-6">
             <CardContent className="space-y-4">
               <h3 className="text-lg font-semibold text-[var(--color-text-primary)]">Rules</h3>
-              
+
               <Textarea
                 label="Tournament Rules"
                 placeholder="Enter tournament rules..."

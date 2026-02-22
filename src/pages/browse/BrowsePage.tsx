@@ -1,17 +1,24 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { Search, Calendar, Users, Trophy } from 'lucide-react';
 import { useTournamentStore } from '../../stores/tournamentStore';
+import { getAllTournaments } from '../../lib/tournaments';
+import type { Tournament } from '../../types';
 import { Card, CardContent, Badge, Input, Select } from '../../components/ui';
 
 export function BrowsePage() {
   const [searchParams] = useSearchParams();
-  const { tournaments, games } = useTournamentStore();
-  
+  const { games } = useTournamentStore();
+  const [tournaments, setTournaments] = useState<Tournament[]>([]);
+
   const [searchQuery, setSearchQuery] = useState(searchParams.get('q') || '');
   const [selectedGame, setSelectedGame] = useState(searchParams.get('game') || '');
   const [statusFilter, setStatusFilter] = useState('all');
   const [formatFilter, setFormatFilter] = useState('all');
+
+  useEffect(() => {
+    getAllTournaments().then(setTournaments).catch(console.error);
+  }, []);
 
   const filteredTournaments = tournaments.filter(tournament => {
     if (searchQuery && !tournament.name.toLowerCase().includes(searchQuery.toLowerCase())) {
